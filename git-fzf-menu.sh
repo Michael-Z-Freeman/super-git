@@ -64,17 +64,37 @@ formatted_menu_items() {
   '
 }
 
+build_header() {
+  local title="Super Git"
+  local width=80
+  local pad=0
+
+  if command -v tput >/dev/null 2>&1; then
+    width="$(tput cols 2>/dev/null || echo 80)"
+  fi
+
+  if [[ "${width}" =~ ^[0-9]+$ ]] && (( width > ${#title} )); then
+    pad=$(( (width - ${#title}) / 2 ))
+  fi
+
+  printf '%*s%s\n' "${pad}" '' "${title}"
+}
+
 while true; do
+  : "${menu_pos:=1}"
+  header="$(build_header)"
   selection="$(
     formatted_menu_items | fzf \
       --ansi \
       --height=70% \
       --layout=reverse \
       --border \
+      --header-first \
       --delimiter='\t' \
       --with-nth=3 \
-      --prompt='git-menu> ' \
-      --header=$'Command                                     Description\nUse arrow keys or type to search. Press Enter to select.'
+      --bind="load:pos(${menu_pos})" \
+      --prompt='Search: ' \
+      --header="${header}"
   )"
 
   [[ -z "${selection}" ]] && exit 0
@@ -86,19 +106,23 @@ while true; do
     exit 0
   fi
 
+  menu_pos="$(
+    menu_items | awk -F '\t' -v selected_cmd="${cmd}" '
+      $1 == selected_cmd {
+        print NR
+        exit
+      }
+    '
+  )"
+  : "${menu_pos:=1}"
+
   clear
   printf 'Command : %s\n' "${cmd}"
   printf 'Info    : %s\n\n' "${description}"
 
-  read -r -p "Run this command? [y/N]: " confirm
-  if [[ "${confirm}" =~ ^[Yy]$ ]]; then
-    echo
-    eval "${cmd}"
-    echo
-  else
-    echo "Skipped."
-    echo
-  fi
+  echo
+  eval "${cmd}"
+  echo
 
   read -r -p "Press Enter to return to the menu..."
 done
